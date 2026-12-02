@@ -65,14 +65,30 @@ def load_json(path):
         return json.load(f)
 
 
-def one_file(pattern):
-    """Return the single file matching `pattern` (fail loudly if ambiguous)."""
-    matches = sorted(glob.glob(os.path.join(RAW, pattern)))
+def load_all_json(pattern):
+    """Load and concatenate the top-level lists of ALL files matching `pattern`.
+
+    Repeated Polar Flow exports add new files with the same prefix, so single
+    files are no longer guaranteed. Files are ordered by mtime (oldest first)
+    so that records from newer exports override older ones during dedupe.
+    """
+    matches = sorted(glob.glob(os.path.join(RAW, pattern)),
+                     key=lambda p: (os.path.getmtime(p), p))
     if not matches:
         raise FileNotFoundError(f"No file matches {pattern} in {RAW}")
-    if len(matches) > 1:
-        raise ValueError(f"Multiple files match {pattern}: {matches}")
-    return matches[0]
+    out = []
+    for path in matches:
+        data = load_json(path)
+        out.extend(data if isinstance(data, list) else [data])
+    return out
+
+
+def dedupe_night(records):
+    """Keep the last record per 'night' (input is mtime-ordered, newest wins)."""
+    by_night = {}
+    for rec in records:
+        by_night[rec.get("night")] = rec
+    return [by_night[k] for k in sorted(by_night, key=lambda k: (k is None, str(k)))]
 
 
 def report(title, df):
@@ -259,7 +275,7 @@ def load_skin_temp():
 def load_nightly():
     # ---- sleep_wake (binary state changes, widest night coverage)
     rows = []
-    for rec in load_json(one_file("sleep_wake_*.json")):
+    for rec in dedupe_night(load_all_json("sleep_wake_*.json")):
         night = rec["night"]
         night_date = pd.Timestamp(night)
         changes = (rec["sleepWake"][0]["sleepStateChanges"]
@@ -277,7 +293,7 @@ def load_nightly():
 
     # ---- sleep_score
     rows = []
-    for rec in load_json(one_file("sleep_score_*.json")):
+    for rec in dedupe_night(load_all_json("sleep_score_*.json")):
         r = {"night": rec["night"]}
         r.update(rec["sleepScoreResult"])
         rows.append(r)
@@ -285,7 +301,7 @@ def load_nightly():
 
     # ---- sleep_result (evaluation + hypnogram)
     rows, stage_rows = [], []
-    for rec in load_json(one_file("sleep_result_*.json")):
+    for rec in dedupe_night(load_all_json("sleep_result_*.json")):
         night, ev = rec["night"], rec["evaluation"]
         ana = ev.get("analysis", {})
         itg = ev.get("interruptions", {})
@@ -329,7 +345,7 @@ def load_nightly():
 
     # ---- nightly_recovery (values are strings -> numeric)
     rows = []
-    for rec in load_json(one_file("nightly_recovery_[0-9]*.json")):
+    for rec in dedupe_night(load_all_json("nightly_recovery_[0-9]*.json")):
         rows.append({
             "night": rec["night"],
             "recovery_rri_ms": pd.to_numeric(rec.get("meanNightlyRecoveryRri"), errors="coerce"),
@@ -340,7 +356,18 @@ def load_nightly():
     recovery = pd.DataFrame(rows).set_index("night") if rows else pd.DataFrame()
 
     # ---- nightly_recovery_blob (no night key: align by index with sleep_result)
-    blob = load_json(one_file("nightly_recovery_blob_*.json"))
+    blob_files = sorted(glob.glob(os.path.join(RAW, "nightly_recovery_blob_*.json")),
+                        key=lambda p: (os.path.getmtime(p), p))
+    blob = []
+    if blob_files:
+        # prefer a blob file whose length matches the merged night count
+        for path in blob_files:
+            cand = load_json(path)
+            if len(cand) == len(results):
+                blob = cand
+                break
+        if not blob:
+            blob = load_json(blob_files[-1])  # newest; length check below warns if off
     rows = []
     if results.empty:
         print("  WARNING: no sleep_result nights, blob stats cannot be aligned")

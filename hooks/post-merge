@@ -1,0 +1,5 @@
+#!/bin/sh
+# Converge data/unified after every merge/pull (regenerate only when the raw
+# sources changed since the last generation). See scripts/sync_unified_data.sh.
+cd "$(git rev-parse --show-toplevel)" && sh scripts/sync_unified_data.sh
+exit 0

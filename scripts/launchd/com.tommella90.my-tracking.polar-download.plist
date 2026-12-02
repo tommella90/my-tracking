@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Polar data sync every 6 hours + at login (maximum practical interval:
+     each run is ~15-20 requests, far below the v4 limits of 3000/15 min and
+     100000/24 h, and the API retains 90 days so missed runs can backfill).
+     Runs scripts/download_polar_data.py --unify (download new v4 data, then
+     regenerate data/unified). Manual Flow exports dropped into
+     data/rawPolarData are merged automatically by the unify step.
+     Install with:
+       cp scripts/launchd/com.tommella90.my-tracking.polar-download.plist ~/Library/LaunchAgents/
+       launchctl load ~/Library/LaunchAgents/com.tommella90.my-tracking.polar-download.plist
+     Logs: /tmp/my-tracking-polar-download.log -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.tommella90.my-tracking.polar-download</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/tommella90/source/myTracking/.venv/bin/python</string>
+    <string>/Users/tommella90/source/myTracking/scripts/download_polar_data.py</string>
+    <string>--unify</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>/Users/tommella90/source/myTracking</string>
+  <key>StartInterval</key>
+  <integer>21600</integer>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>/tmp/my-tracking-polar-download.log</string>
+  <key>StandardErrorPath</key>
+  <string>/tmp/my-tracking-polar-download.err.log</string>
+</dict>
+</plist>

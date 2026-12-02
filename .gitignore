@@ -5,3 +5,4 @@
 __pycache__/
 rawPolarData/
 data/unified/
+.env

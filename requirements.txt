@@ -2,3 +2,5 @@ pandas
 matplotlib
 odfpy
 streamlit
+fastapi
+uvicorn[standard]
